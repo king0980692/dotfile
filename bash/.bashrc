@@ -69,13 +69,7 @@ export HISTSIZE=10000
 
 #####################################################################
 
-# NO_BLESH=1 skips ble.sh (e.g. kitty's quick access terminal, for a fast start).
-# Everything later that needs ble.sh is already gated on BLE_VERSION.
-if [[ $- == *i* && -z ${NO_BLESH-} ]]; then
-    source -- ~/.local/share/blesh/ble.sh --attach=none
-    source ~/.config/bash/ble_config.sh
-    source ~/.config/bash/ble_widget.sh
-fi
+# ble.sh is opt-in; use blesh or F8 from an interactive prompt.
 
 #########
 # alias #
@@ -273,7 +267,6 @@ _blesh_show_notice() {
     local n="$HOME/.cache/blesh/notice"
     [[ -r "$n" ]] && { printf '\e[36m[ble.sh]\e[m %s\n' "$(cat "$n")"; rm -f "$n"; }
 }
-[[ $- == *i* ]] && [[ ${BLE_VERSION-} ]] && command -v curl &>/dev/null && { _blesh_show_notice; _blesh_daily_update; }
 
 # fzf available via mise (no key binding integration — using custom widgets)
 
@@ -289,8 +282,6 @@ else
 fi
 
 _cached_eval zoxide zoxide zoxide init bash
-# ble.sh <-> zoxide 整合（讓 z/zi 在 ble.sh 下正常運作；須在 zoxide init 之後）
-[[ ${BLE_VERSION-} ]] && ble-import integration/zoxide
 
 # Record what the real terminal answers to an OSC 11 background query, so that
 # programs which cannot ask for themselves can still tell light from dark.
@@ -433,40 +424,33 @@ if [[ ${DOTFILES_UPDATE_CHECK:-1} != 0 && -r "${XDG_CONFIG_HOME:-$HOME/.config}/
     fi
 fi
 
-# Prompt -> ble.sh status line, PS1 -> "> ". Must come before ble-attach; see
-# the header of ble_statusline.sh for why.
-[[ ${BLE_VERSION-} ]] && source ~/.config/bash/ble_statusline.sh
-
-# Add this line at the end of .bashrc:
-[[ ! ${BLE_VERSION-} ]] || ble-attach
-
-# atuin: cached like the others. (Loading it before ble-attach was measured too:
-# no gain, its binding cost just moves into ble-attach.)
 _cached_eval atuin atuin atuin init bash --disable-up-arrow
-# atuin's ble.sh auto-suggest source runs `atuin search` (50-90ms) in a plain
-# $(...), so every keystroke typed meanwhile waits for it. Same source, but via
-# conditional-sync: the search is killed as soon as a key arrives.
-if [[ ${BLE_VERSION-} ]] && declare -F __atuin_history >/dev/null; then
-    function ble/complete/auto-complete/source:atuin-history {
-        local suggestion
-        ble/util/assign suggestion '
-            ble/util/conditional-sync \
-                "ATUIN_QUERY=\$_ble_edit_str exec atuin search --cmd-only --limit 1 --search-mode prefix" \
-                "! ble/decode/has-input" 32 progressive-weight' 2>/dev/null || return 1
-        [[ $suggestion == "$_ble_edit_str"?* ]] || return 1
-        ble/complete/auto-complete/enter h 0 "${suggestion:${#_ble_edit_str}}" '' "$suggestion"
-    }
+if declare -F _atuin_ai_question_mark &>/dev/null; then
+    bind -m vi-insert -x '"?": _atuin_ai_question_mark'
 fi
 
-# atuin AI: `atuin init` 只把 ? 綁在 emacs keymap，這裡補上 vi-insert，
-# 之後若切到 ble.sh 的 vi keymap 也能用。vi_nmap 的 ? 是往回搜尋，保留不動。
-if declare -F _atuin_ai_question_mark &>/dev/null; then
-    if [[ ${BLE_VERSION-} ]]; then
-        ble-bind -m vi_imap -x '?' _atuin_ai_question_mark
-    else
-        bind -m vi-insert -x '"?": _atuin_ai_question_mark'
-    fi
+# F8 submits an empty Readline buffer. Load ble.sh from the next prompt so
+# the activation stays out of command history and the pending input survives.
+alias blesh='source "$HOME/.config/bash/ble_activate.sh"'
+_blesh_prepare_key() {
+    _blesh_saved_line=$READLINE_LINE
+    _blesh_saved_point=$READLINE_POINT
+    _blesh_load_requested=1
+    READLINE_LINE=
+    READLINE_POINT=0
+}
+_blesh_prompt_hook='if [[ ${_blesh_load_requested-} ]]; then unset _blesh_load_requested; source "$HOME/.config/bash/ble_activate.sh"; fi'
+if [[ ${PROMPT_COMMAND@a} == *a* ]]; then
+    PROMPT_COMMAND+=("$_blesh_prompt_hook")
+else
+    PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}$_blesh_prompt_hook"
 fi
+unset _blesh_prompt_hook
+for _blesh_keymap in emacs-standard vi-insert vi-command; do
+    bind -m "$_blesh_keymap" -x '"\e[0;998~": _blesh_prepare_key'
+    bind -m "$_blesh_keymap" '"\e[19~": "\e[0;998~\C-m"'
+done
+unset _blesh_keymap
 
 source ~/.config/bash/lscolors.sh
 source ~/.config/bash/git-completion.bash
@@ -498,12 +482,6 @@ export NNN_BATTHEME='ansi'
 
 export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
-
-# keymap_vi_mode_string_nmap 定義在 blesh 的 lib/keymap.vi.sh，只有 vi keymap
-# 真的載入後才存在。目前是 emacs keymap，直接設會噴 `option not found`，
-# 所以延後到 vi keymap 載入時才套用。
-_my_vi_nmap_string=$'\e[1m-- NORMAL --\e[m'
-[[ ${BLE_VERSION-} ]] && blehook/eval-after-load keymap_vi 'bleopt keymap_vi_mode_string_nmap="$_my_vi_nmap_string"'
 
 # herdr session switcher (detach-loop launcher: pick/new/delete/rename -> attach)
 alias hs='~/.config/herdr/scripts/herdr_sessions.sh'

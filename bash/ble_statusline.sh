@@ -16,6 +16,7 @@ _ble_sl_ps1='\[\e[1;38;2;255;20;147m\]>\[\e[m\] '
 # Runs last in PROMPT_COMMAND, i.e. after starship has rendered the full prompt
 # into PS1: take that string for the status line, hand PS1 back as one char.
 _ble_sl_hoist() {
+  [[ ${BLE_ATTACHED-} ]] || return 0
   _ble_sl_text=${PS1//\\[/}
   _ble_sl_text=${_ble_sl_text//\\]/}
   ((_ble_sl_ver++))
