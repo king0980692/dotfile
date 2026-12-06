@@ -17,22 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.config/tmux/plugins/tmux-assistant-resurrect/hooks/claude-session-track.sh\""
-          },
-          {
-            "type": "command",
             "command": "bash \"$HOME/.config/herdr/scripts/resurrect/claude-track.sh\""
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$HOME/.config/tmux/plugins/tmux-assistant-resurrect/hooks/claude-session-cleanup.sh\""
           }
         ]
       }
