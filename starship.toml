@@ -119,14 +119,7 @@ palette = "custom1"
 # [palettes.custom1]). Every segment paints its own bg, so the prompt reads the
 # same on a light or a dark terminal instead of relying on the terminal's own
 # background — the bare mocha accents wash out on white (teal was 1.5:1).
-format = """
- - \
-$directory\
-${custom.git_branch}\
-$git_status\
-${custom.claude_usage}\
-$character\
-"""
+format = "$hostname - $directory${custom.git_branch}$git_status$character > "
 # right_format disabled: ble.sh can't render starship's right prompt cleanly
 # (it redraws it across multiple lines). Keep the prompt single-line.
 right_format = ""
@@ -169,16 +162,13 @@ disabled = true
 time_format = "%R"
 format = "[[  $time ](fg:yellow bg:foam)]($style)"
 
-# Claude plan usage: 5h gauge (+ reset time from 75%), 7d as one ▰ per day with
-# the per-day budget left, and each model-scoped weekly limit (F = Fable). See
-# leon_scripts/claude-usage.sh for the colours. The script paints its own colours (starship wraps the escapes for
-# bash) and only reads a cache, so the prompt never waits on the network.
-[custom.claude_usage]
-command = "claude-usage.sh"
-when = true
-shell = ["bash", "--noprofile", "--norc"]
-style = ""
-format = '(\[$output\])'
+# Local machine name; visible in every shell (not just over SSH). trim_at
+# drops the .local domain, matching the length of the rest of the line.
+[hostname]
+ssh_only = false
+trim_at = "."
+style = "fg:4"
+format = '\[[$hostname]($style)\]'
 
 [custom.giturl]
 description = "Display symbol for remote Git server"
