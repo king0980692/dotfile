@@ -73,6 +73,40 @@ vim.keymap.set('n', '<C-S-Tab>', '<Cmd>BufferPrevious<CR>', { desc = 'Previous b
 
 -- Keep the pinned parser installer, but use Neovim's native highlighter on 0.13.
 require('nvim-treesitter.configs').setup({ auto_install = false })
+
+-- nvim-treesitter master (frozen) registers directives with `all = false`, which
+-- Neovim 0.13 dropped: match[id] is now TSNode[], so markdown code-fence
+-- injections crash ("attempt to call method 'range'"). Re-register list-aware.
+do
+  require('nvim-treesitter.query_predicates') -- load originals first so ours win
+  local q = vim.treesitter.query
+  local function node_of(m, id) local n = m[id]; return type(n) == 'table' and n[#n] or n end
+  local aliases = { ex = 'elixir', pl = 'perl', sh = 'bash', uxn = 'uxntal', ts = 'typescript' }
+  local mimes = { importmap = 'json', module = 'javascript',
+    ['application/ecmascript'] = 'javascript', ['text/ecmascript'] = 'javascript' }
+  local opts = { force = true }
+  q.add_directive('set-lang-from-info-string!', function(match, _, bufnr, pred, metadata)
+    local node = node_of(match, pred[2])
+    if not node then return end
+    local alias = vim.treesitter.get_node_text(node, bufnr):lower()
+    metadata['injection.language'] = vim.filetype.match({ filename = 'a.' .. alias }) or aliases[alias] or alias
+  end, opts)
+  q.add_directive('set-lang-from-mimetype!', function(match, _, bufnr, pred, metadata)
+    local node = node_of(match, pred[2])
+    if not node then return end
+    local v = vim.treesitter.get_node_text(node, bufnr)
+    local parts = vim.split(v, '/', {})
+    metadata['injection.language'] = mimes[v] or parts[#parts]
+  end, opts)
+  q.add_directive('downcase!', function(match, _, bufnr, pred, metadata)
+    local id = pred[2]
+    local node = node_of(match, id)
+    if not node then return end
+    local text = vim.treesitter.get_node_text(node, bufnr, { metadata = metadata[id] }) or ''
+    metadata[id] = metadata[id] or {}
+    metadata[id].text = text:lower()
+  end, opts)
+end
 vim.api.nvim_create_autocmd('FileType', {
   group = vim.api.nvim_create_augroup('SelectedTreesitter', { clear = true }),
   pattern = { 'rust', 'python', 'typescript', 'typescriptreact', 'javascript',
